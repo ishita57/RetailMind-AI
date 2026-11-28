@@ -158,7 +158,70 @@ the 10 biggest article types, up to 600 images each, 80x60 pixels, with flip/rot
 
 Saved: `models/catalog\\\_cnn.keras` and `models/catalog\\\_classes.json`.
 
-**Next:** transfer learning for production-level accuracy, then object detection (YOLO).
+### Day 7 - Transfer learning and object detection
+
+* Replaced the from-scratch CNN with a pretrained **ResNet50V2** (ImageNet): froze the base and trained a new head, then fine-tuned the top 30 layers with a small learning rate.
+* Images are resized from 80x60 to 128x128 for the ResNet. Same train/test split as Day 6, so the comparison is fair.
+
+|Model|Test accuracy|
+|-|-|
+|Day 6 CNN (from scratch)|0.8575|
+|ResNet50V2, frozen base + new head|0.8658|
+|ResNet50V2, fine-tuned|0.8575|
+
+* Ran a pretrained **YOLOv8** detector (COCO, 80 everyday classes) to locate objects with bounding boxes. COCO does not include most fashion items, so a detector trained on fashion data would be needed to find every product.
+* Where detection helps: catalog QA, multi-product shots, shelf analytics.
+* Packaged classifier and detector in `src/vision.py` (`classify\\\_image`, `detect\\\_objects`, `analyse\\\_image`).
+* The saved classifier (`catalog\\\_transfer.keras`) is too large for GitHub, so it is not stored in the repo.
+
+### Day 8 - Explainable vision (Grad-CAM)
+
+* Added Grad-CAM to the Day 7 classifier (no new model trained): heatmaps show which part of the image drives each prediction, overlaid with a simple alpha blend in Matplotlib.
+* `explain\\\_image()` in `src/explain.py` returns the category, confidence and heatmap in one call.
+* Also looked at heatmaps for images the model gets wrong.
+
+**What the heatmaps show:** bright areas are the parts of the image that pushed the model towards its answer (red/yellow = most important).In some cases, it looks at the item, while in some others it looks at the background as well.
+
+This closes Phase 2: an explainable product classifier.
+
+\---
+
+## Phase 3 - Demand forecasting
+
+### Day 9 - LSTM demand forecasting
+
+* Store Item Demand Forecasting (Kaggle): daily sales per store and item, resampled to weekly totals with pandas (one series per store-item pair).
+* Windows of 8 weeks of history predict the next week; each window is scaled by its own average.
+* Time-based split: the most recent 12 weeks are the test set (8 weeks before them for validation).
+
+|Model|MAE|RMSE|
+|-|-|-|
+|Naive (last week)|30.6|42.0|
+|LSTM|21.7|28.1|
+
+* Saved as `models/demand\\\_lstm.keras`; `forecast\\\_next\\\_week()` in `src/forecast.py` is the demand module.
+
+### Day 10 - Seq2Seq and attention
+
+* Encoder-decoder LSTM with attention: 8 weeks of history in, the next 4 weeks out.
+* Compared with the Day 9 LSTM used step by step. MAE by week ahead:
+
+|Week ahead|Naive|Day 9 LSTM (step by step)|Seq2Seq + attention|
+|-|-|-|-|
+|+1|33.8|22.4|29.4|
+|+2|47.3|22.6|28.5|
+|+3|61.2|22.4|26.8|
+|+4|73.5|22.0|28.2|
+
+Both models beat the naive baseline at every horizon. The Day 9 LSTM used step by step was the most accurate (about 22 at every week ahead); Seq2Seq + attention was slightly worse on this data (about 27 to 29), though it forecasts all four weeks in one pass and its attention weights make the forecast explainable.
+
+**What the attention weights show:** For next week's forecast the model focuses on the most recent weeks; for the forecast four weeks ahead it shifts attention to the weeks about a year earlier, using the yearly pattern. The middle weeks are spread fairly evenly.
+
+* Saved as `models/demand\\\_seq2seq.keras`; `forecast\\\_weeks()` in `src/forecast\\\_multi.py` gives multi-week forecasts for procurement.
+
+**Next:** generating synthetic product images (GAN/VAE) to balance rare catalog categories.
+
+
 
 
 
